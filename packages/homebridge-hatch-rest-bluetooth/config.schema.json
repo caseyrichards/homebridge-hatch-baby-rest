@@ -22,6 +22,18 @@
               "description": "Found in device settings in the Hatch Baby Rest app",
               "placeholder": "MAC Address",
               "required": true
+            },
+            "appleHomeVolume": {
+              "title": "Experimental Apple Home volume slider",
+              "type": "boolean",
+              "default": false,
+              "description": "Opt in for this Rest only. The Volume fan accepts slider writes from 0–50%, rejects higher values, and does not control power or playback."
+            },
+            "appleHomeFullVolume": {
+              "title": "Allow Apple Home volume writes to 100%",
+              "type": "boolean",
+              "default": false,
+              "description": "Opt in for this Rest only. The normal safety limit is 50%. Requires the Apple Home volume slider."
             }
           }
         }

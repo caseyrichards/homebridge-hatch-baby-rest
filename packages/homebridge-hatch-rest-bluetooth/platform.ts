@@ -10,6 +10,7 @@ import type {
   PlatformConfig,
 } from 'homebridge'
 import { Rest } from './rest.ts'
+import { configureVolumeFan } from './volume-fan.ts'
 
 export const pluginName = 'homebridge-hatch-rest-bluetooth'
 export const platformName = 'HatchRestBluetooth'
@@ -17,6 +18,8 @@ export const platformName = 'HatchRestBluetooth'
 interface RestLightConfig {
   name: string
   macAddress: string
+  appleHomeVolume?: boolean
+  appleHomeFullVolume?: boolean
 }
 
 export interface HatchRestBluetoothPlatformOptions {
@@ -74,18 +77,21 @@ export class HatchRestBluetoothPlatform implements DynamicPlatformPlugin {
   loadDevices() {
     const restLights =
         this.config.restLights?.map(
-          (lightConfig) => new Rest(lightConfig.name, lightConfig.macAddress),
+          ({ name, macAddress, appleHomeVolume, appleHomeFullVolume }) => ({
+            device: new Rest(name, macAddress),
+            appleHomeVolume: appleHomeVolume === true,
+            appleHomeFullVolume: appleHomeFullVolume === true,
+          }),
         ) || [],
       { api } = this,
       cachedAccessoryIds = Object.keys(this.homebridgeAccessories),
       platformAccessories: PlatformAccessory[] = [],
       activeAccessoryIds: string[] = [],
-      debugPrefix = isTestHomebridge ? 'TEST ' : '',
-      devices = restLights
+      debugPrefix = isTestHomebridge ? 'TEST ' : ''
 
     this.log.info(`Configuring ${restLights.length} Rest Sound Machines`)
 
-    devices.forEach((device) => {
+    restLights.forEach(({ device, appleHomeVolume, appleHomeFullVolume }) => {
       const id = stripMacAddress(device.macAddress),
         uuid = hap.uuid.generate(debugPrefix + id),
         displayName = debugPrefix + device.name,
@@ -105,6 +111,12 @@ export class HatchRestBluetoothPlatform implements DynamicPlatformPlugin {
           this.homebridgeAccessories[uuid] || createHomebridgeAccessory()
 
       new LightAndSoundMachineAccessory(device, homebridgeAccessory)
+      configureVolumeFan(
+        device,
+        homebridgeAccessory,
+        appleHomeVolume,
+        appleHomeFullVolume,
+      )
 
       this.homebridgeAccessories[uuid] = homebridgeAccessory
       activeAccessoryIds.push(uuid)
