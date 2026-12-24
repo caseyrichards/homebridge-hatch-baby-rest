@@ -116,8 +116,11 @@ export class Rest implements LightAndSoundMachine {
     this.peripheralPromise = this.getPeripheralByAddress(this.macAddress)
 
     this.getDevice().then((device) => {
-      device.on('connect', () => {
-        return this.subscribeToFeedback()
+      device.on('connect', (error?: Error) => {
+        if (error) return
+        this.subscribeToFeedback().catch(() =>
+          logError('Bluetooth feedback subscription did not complete'),
+        )
       })
     })
 
@@ -127,7 +130,8 @@ export class Rest implements LightAndSoundMachine {
     })
 
     this.onUsingConnection.pipe(debounceTime(5000)).subscribe(() => {
-      this.disconnect()
+      // A pending CoreBluetooth connect may not emit a callback if interrupted.
+      if (!this.connectPending) this.disconnect()
     })
   }
 
@@ -181,17 +185,56 @@ export class Rest implements LightAndSoundMachine {
     return peripheralPromise
   }
 
+  private connectPending?: Promise<Peripheral>
+
   async connect() {
-    const device = await this.getDevice()
-
-    if (device.state === 'connected') {
+    if (this.connectPending) return this.connectPending
+    const pending = (async () => {
+      const device = await this.getDevice()
+      if (device.state === 'connected') return device
+      logInfo(`Connecting to ${device.advertisement.localName}...`)
+      await new Promise<void>((resolve, reject) => {
+        let done = false
+        const clock: { timer?: ReturnType<typeof setTimeout> } = {},
+          complete = (error?: unknown) => {
+            if (done) return
+            done = true
+            if (clock.timer !== undefined) clearTimeout(clock.timer)
+            if (error) reject(error)
+            else resolve()
+          }
+        clock.timer = setTimeout(() => {
+          complete(new Error('Bluetooth connection timed out'))
+          try {
+            if (
+              device.state === 'connecting' &&
+              typeof device.cancelConnect === 'function'
+            ) {
+              device.cancelConnect()
+            } else if (device.state !== 'disconnected') device.disconnect()
+          } catch {
+            try {
+              device.disconnect()
+            } catch {
+              logError('Could not cancel the stalled Bluetooth connection')
+            }
+          }
+        }, 4500)
+        try {
+          device.connect(complete)
+        } catch (error) {
+          complete(error instanceof Error ? error : new Error(String(error)))
+        }
+      })
+      logInfo(`Connected to ${device.advertisement.localName}`)
       return device
+    })()
+    this.connectPending = pending
+    try {
+      return await pending
+    } finally {
+      if (this.connectPending === pending) this.connectPending = undefined
     }
-
-    logInfo(`Connecting to ${device.advertisement.localName}...`)
-    await promisify(device.connect.bind(device) as any)()
-    logInfo(`Connected to ${device.advertisement.localName}`)
-    return device
   }
 
   disconnect() {
@@ -201,7 +244,12 @@ export class Rest implements LightAndSoundMachine {
     }
 
     if (this.device) {
-      this.device.disconnect()
+      if (
+        this.device.state !== 'disconnected' &&
+        this.device.state !== 'disconnecting'
+      ) {
+        this.device.disconnect()
+      }
       logInfo(`Disconnected from ${this.device.advertisement.localName}`)
     }
     this.discoverServicesPromise = undefined
