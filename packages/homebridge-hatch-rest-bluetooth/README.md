@@ -61,3 +61,9 @@ sudo setcap 'cap_net_raw,cap_net_admin+eip' "$(readlink -f "$(command -v node)")
 only as a fallback, grant it only to the intended Node binary, and only when
 needed. If Homebridge uses a different Node binary than the one on your
 current `PATH`, replace the command's `node` path with that binary.
+
+### Optional named sounds in Apple Home
+
+Enable the named-sounds option for an original Bluetooth Rest to add a separately pairable receiver with named tracks. To put master power, a volume slider, and the light on that receiver, also enable the volume and combined-receiver options. Apple Home can show the receiver as one tile or as separate services.
+
+The original accessory stays in Home by default. Pair and test the receiver, then move any scenes and automations that reference the old controls before using the retirement option. Apple Home does not move those references automatically. The replacement receiver keeps the same identity when this option changes.

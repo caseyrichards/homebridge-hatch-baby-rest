@@ -11,6 +11,7 @@ import type {
 } from 'homebridge'
 import { Rest } from './rest.ts'
 import { configureVolumeFan } from './volume-fan.ts'
+import { configureNamedSounds } from './named-sounds.ts'
 
 export const pluginName = 'homebridge-hatch-rest-bluetooth'
 export const platformName = 'HatchRestBluetooth'
@@ -20,6 +21,10 @@ interface RestLightConfig {
   macAddress: string
   appleHomeVolume?: boolean
   appleHomeFullVolume?: boolean
+  appleHomeNamedSounds?: boolean
+  appleHomeHideLegacySounds?: boolean
+  appleHomeCombinedReceiver?: boolean
+  appleHomeRetireOriginalAccessory?: boolean
 }
 
 export interface HatchRestBluetoothPlatformOptions {
@@ -77,10 +82,32 @@ export class HatchRestBluetoothPlatform implements DynamicPlatformPlugin {
   loadDevices() {
     const restLights =
         this.config.restLights?.map(
-          ({ name, macAddress, appleHomeVolume, appleHomeFullVolume }) => ({
+          ({
+            name,
+            macAddress,
+            appleHomeVolume,
+            appleHomeFullVolume,
+            appleHomeNamedSounds,
+            appleHomeHideLegacySounds,
+            appleHomeCombinedReceiver,
+            appleHomeRetireOriginalAccessory,
+          }) => ({
             device: new Rest(name, macAddress),
             appleHomeVolume: appleHomeVolume === true,
             appleHomeFullVolume: appleHomeFullVolume === true,
+            appleHomeNamedSounds: appleHomeNamedSounds === true,
+            appleHomeHideLegacySounds:
+              appleHomeNamedSounds === true &&
+              appleHomeHideLegacySounds === true,
+            appleHomeCombinedReceiver:
+              appleHomeNamedSounds === true &&
+              appleHomeVolume === true &&
+              appleHomeCombinedReceiver === true,
+            appleHomeRetireOriginalAccessory:
+              appleHomeNamedSounds === true &&
+              appleHomeVolume === true &&
+              appleHomeCombinedReceiver === true &&
+              appleHomeRetireOriginalAccessory === true,
           }),
         ) || [],
       { api } = this,
@@ -91,36 +118,80 @@ export class HatchRestBluetoothPlatform implements DynamicPlatformPlugin {
 
     this.log.info(`Configuring ${restLights.length} Rest Sound Machines`)
 
-    restLights.forEach(({ device, appleHomeVolume, appleHomeFullVolume }) => {
-      const id = stripMacAddress(device.macAddress),
-        uuid = hap.uuid.generate(debugPrefix + id),
-        displayName = debugPrefix + device.name,
-        createHomebridgeAccessory = () => {
-          const accessory = new api.platformAccessory(
-            displayName,
-            uuid,
-            hap.Categories.LIGHTBULB,
-          )
-
-          this.log.info(`Adding new Hatch ${device.model} - ${displayName}`)
-          platformAccessories.push(accessory)
-
-          return accessory
-        },
-        homebridgeAccessory =
-          this.homebridgeAccessories[uuid] || createHomebridgeAccessory()
-
-      new LightAndSoundMachineAccessory(device, homebridgeAccessory)
-      configureVolumeFan(
+    restLights.forEach(
+      ({
         device,
-        homebridgeAccessory,
         appleHomeVolume,
         appleHomeFullVolume,
-      )
+        appleHomeNamedSounds,
+        appleHomeHideLegacySounds,
+        appleHomeCombinedReceiver,
+        appleHomeRetireOriginalAccessory,
+      }) => {
+        const id = stripMacAddress(device.macAddress),
+          uuid = hap.uuid.generate(debugPrefix + id),
+          displayName = debugPrefix + device.name,
+          createHomebridgeAccessory = () => {
+            const accessory = new api.platformAccessory(
+              displayName,
+              uuid,
+              hap.Categories.LIGHTBULB,
+            )
 
-      this.homebridgeAccessories[uuid] = homebridgeAccessory
-      activeAccessoryIds.push(uuid)
-    })
+            this.log.info(`Adding new Hatch ${device.model} - ${displayName}`)
+            platformAccessories.push(accessory)
+
+            return accessory
+          }
+
+        if (!appleHomeRetireOriginalAccessory) {
+          const homebridgeAccessory =
+            this.homebridgeAccessories[uuid] || createHomebridgeAccessory()
+          new LightAndSoundMachineAccessory(
+            device,
+            homebridgeAccessory,
+            appleHomeHideLegacySounds,
+          )
+          configureVolumeFan(
+            device,
+            homebridgeAccessory,
+            appleHomeVolume,
+            appleHomeFullVolume,
+          )
+          this.homebridgeAccessories[uuid] = homebridgeAccessory
+          activeAccessoryIds.push(uuid)
+        }
+
+        if (appleHomeNamedSounds) {
+          // Publish a separate receiver rather than change the existing accessory
+          // or its service IDs. Reuse the same pinned Bluetooth Rest instance.
+          const receiverUuid = hap.uuid.generate(
+              debugPrefix + 'original-rest-sounds:' + id,
+            ),
+            receiver = new api.platformAccessory(
+              `${displayName} Sounds`,
+              receiverUuid,
+              hap.Categories.AUDIO_RECEIVER,
+            ),
+            tv = configureNamedSounds(
+              device,
+              receiver,
+              appleHomeCombinedReceiver,
+            )
+          if (appleHomeCombinedReceiver) {
+            // Light is an additional service; TV input and volume remain linked.
+            new LightAndSoundMachineAccessory(device, receiver, true, true)
+            configureVolumeFan(device, receiver, true, appleHomeFullVolume)
+            const volume = receiver.getServiceById(
+              hap.Service.Fanv2,
+              'hatch-bluetooth-volume-v1',
+            )
+            if (volume) tv.addLinkedService(volume)
+          }
+          api.publishExternalAccessories(pluginName, [receiver])
+        }
+      },
+    )
 
     if (platformAccessories.length) {
       api.registerPlatformAccessories(

@@ -16,13 +16,6 @@
               "placeholder": "Light Name",
               "required": true
             },
-            "macAddress": {
-              "title": "MAC Address",
-              "type": "string",
-              "description": "Found in device settings in the Hatch Baby Rest app",
-              "placeholder": "MAC Address",
-              "required": true
-            },
             "appleHomeVolume": {
               "title": "Experimental Apple Home volume slider",
               "type": "boolean",
@@ -34,6 +27,37 @@
               "type": "boolean",
               "default": false,
               "description": "Opt in for this Rest only. The normal safety limit is 50%. Requires the Apple Home volume slider."
+            },
+            "appleHomeNamedSounds": {
+              "title": "Apple Home named sound receiver",
+              "type": "boolean",
+              "default": false,
+              "description": "Adds a separately paired sound selector with the original Bluetooth Rest tracks. Keeps existing tiles and uses the same device connection."
+            },
+            "macAddress": {
+              "title": "MAC Address",
+              "type": "string",
+              "description": "Found in device settings in the Hatch Baby Rest app",
+              "placeholder": "MAC Address",
+              "required": true
+            },
+            "appleHomeHideLegacySounds": {
+              "title": "Hide the old percentage-based sound selector",
+              "type": "boolean",
+              "default": false,
+              "description": "Requires the paired named sound receiver. Removes the old audio fan; scenes or automations using it need review first."
+            },
+            "appleHomeCombinedReceiver": {
+              "title": "Put light, power, and volume on the named receiver",
+              "type": "boolean",
+              "default": false,
+              "description": "Requires named sounds and the volume slider. Adds all controls to the existing paired receiver without removing original automation endpoints."
+            },
+            "appleHomeRetireOriginalAccessory": {
+              "title": "Keep only the paired combined receiver",
+              "type": "boolean",
+              "default": false,
+              "description": "Requires the combined receiver. Removes the original accessory and its Home action references. Recreate them against the combined receiver before enabling."
             }
           }
         }
