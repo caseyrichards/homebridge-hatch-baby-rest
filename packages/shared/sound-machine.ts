@@ -17,15 +17,17 @@ export interface SoundMachine extends BaseDevice {
 }
 
 export class SoundMachineAccessory extends BaseAccessory {
-  constructor(device: SoundMachine, accessory: PlatformAccessory) {
-    super(device, accessory)
+  constructor(
+    device: SoundMachine,
+    accessory: PlatformAccessory,
+    hideLegacySounds = false,
+    lightOnly = false,
+  ) {
+    super(device, accessory, !lightOnly)
+    if (lightOnly) return
 
     const { Service, Characteristic } = hap,
       speakerService = this.getService(Service.Speaker, 'Volume'),
-      audioService = this.getService(
-        Service.Fan,
-        'onBrightness' in device ? 'Audio Track' : undefined,
-      ),
       { audioTracks } = device
 
     this.registerCharacteristic(
@@ -39,6 +41,16 @@ export class SoundMachineAccessory extends BaseAccessory {
       (mute) => {
         device.setVolume(mute ? 0 : 50)
       },
+    )
+
+    if (hideLegacySounds) {
+      const cachedAudio = accessory.getService(Service.Fan)
+      if (cachedAudio) accessory.removeService(cachedAudio)
+      return
+    }
+    const audioService = this.getService(
+      Service.Fan,
+      'onBrightness' in device ? 'Audio Track' : undefined,
     )
 
     this.registerCharacteristic(

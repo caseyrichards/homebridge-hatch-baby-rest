@@ -21,10 +21,15 @@ export class BaseAccessory {
   private device
   protected accessory
 
-  constructor(device: BaseDevice, accessory: PlatformAccessory) {
+  constructor(
+    device: BaseDevice,
+    accessory: PlatformAccessory,
+    configureInformation = true,
+  ) {
     this.device = device
     this.accessory = accessory
 
+    if (!configureInformation) return
     const { Service, Characteristic } = hap,
       accessoryInfoService = this.getService(Service.AccessoryInformation)
 

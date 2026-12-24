@@ -19,13 +19,18 @@ export interface LightAndSoundMachine extends SoundMachine {
 }
 
 export class LightAndSoundMachineAccessory extends SoundMachineAccessory {
-  constructor(light: LightAndSoundMachine, accessory: PlatformAccessory) {
-    super(light, accessory)
+  constructor(
+    light: LightAndSoundMachine,
+    accessory: PlatformAccessory,
+    hideLegacySounds = false,
+    lightOnly = false,
+  ) {
+    super(light, accessory, hideLegacySounds, lightOnly)
 
     const { Service, Characteristic } = hap,
       { name } = light,
       lightService = this.getService(Service.Lightbulb, 'Light'),
-      onOffService = this.getService(Service.Switch),
+      onOffService = lightOnly ? undefined : this.getService(Service.Switch),
       onHsbSet = new Subject(),
       context = accessory.context as HsbColor,
       onBrightness = light.onBrightness.pipe(startWith(context.b || 0))
@@ -46,14 +51,16 @@ export class LightAndSoundMachineAccessory extends SoundMachineAccessory {
       light.setHsb(context)
     })
 
-    this.registerCharacteristic(
-      onOffService.getCharacteristic(Characteristic.On),
-      light.onIsPowered,
-      (on) => {
-        logInfo(`Turning ${on ? 'on' : 'off'} ${name}`)
-        light.setPower(on)
-      },
-    )
+    if (onOffService) {
+      this.registerCharacteristic(
+        onOffService.getCharacteristic(Characteristic.On),
+        light.onIsPowered,
+        (on) => {
+          logInfo(`Turning ${on ? 'on' : 'off'} ${name}`)
+          light.setPower(on)
+        },
+      )
+    }
 
     this.registerCharacteristic(
       lightService.getCharacteristic(Characteristic.On),
@@ -112,6 +119,6 @@ export class LightAndSoundMachineAccessory extends SoundMachineAccessory {
         .updateValue(2) // "not chargeable". no way to detect if it is plugged in.
     }
 
-    onOffService.setPrimaryService(true)
+    onOffService?.setPrimaryService(true)
   }
 }
